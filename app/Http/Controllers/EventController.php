@@ -2,88 +2,109 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\Event\DestroyEventRequest;
+use App\Http\Requests\Event\StoreEventRequest;
+use App\Http\Requests\Event\UpdateEventRequest;
 use App\Models\Event;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class EventController extends Controller
 {
     /**
-     * Display a listing of the resource.
+     * List all events.
+     * GET /api/events
      */
-    public function index()
+    public function index(Request $request): JsonResponse
     {
-        $events=Event::all();
-           return response()->json([
-            'status' => true,
-            'message' => 'Events retrieved successfully',
-            'data' => $events
-        ], 200);
-        //
-    }
+        $events = Event::with(['organizer:id,name,email', 'participants:id,name,email'])
+            ->withCount('participants')
+            ->latest()
+            ->get();
 
-    /**
-     * Store a newly created resource in storage.
-     */
-    public function store(Request $request)
-    {
-        $request->validate([
-            'name'=>'required|string|max:255',
-            'description'=>'required|string',
-            'event_date'=>'required',
-        ]);
-        $event= Event::create($request->all());
-
-          return response()->json([
-            'status' => true,
-            'message' => 'Events Created successfully',
-            'data' => $event
-        ], 200);
-        //
-    }
-
-    /**
-     * Display the specified resource.
-     */
-    public function show(string $id)
-    {
-
-        $event=Event::find($id);
         return response()->json([
             'status' => true,
-            'message' => 'Events retrived successfully',
-            'data' => $event
-        ], 200);
-
+            'message' => 'Events retrieved successfully',
+            'data' => $events,
+        ]);
     }
 
     /**
-     * Update the specified resource in storage.
+     * Create a new event.
+     * POST /api/events
      */
-    public function update(Request $request, string $id)
+    public function store(StoreEventRequest $request): JsonResponse
     {
-        $event=Event::find($id);
-        $event->name=$request->name;
-        $event->description=$request->description;
-        $event->event_date=$request->event_date;
-        $event->save();
+        $event = $request->user()->events()->create($request->validated());
+        $event->load('organizer:id,name,email');
 
-          return response()->json([
+        return response()->json([
             'status' => true,
-            'message' => 'Events Updated successfully',
-            'data' => $event
+            'message' => 'Event created successfully',
+            'data' => $event,
         ], 201);
     }
 
     /**
-     * Remove the specified resource from storage.
+     * Show a single event.
+     * GET /api/events/{id}
      */
-    public function destroy(string $id)
+    public function show(Event $event): JsonResponse
     {
-        $event=Event::find($id);
-        $event->destroy();
-          return response()->json([
+        return response()->json([
             'status' => true,
-            'message' => 'Events Deletd successfully',
-        ], 200);
+            'message' => 'Event retrieved successfully',
+            'data' => $this->formatEvent($event),
+        ]);
+    }
+
+    /**
+     * Get event data for editing (same fields as show).
+     * GET /api/events/{id}/edit
+     */
+    public function edit(Event $event): JsonResponse
+    {
+        return response()->json([
+            'status' => true,
+            'message' => 'Event data for editing retrieved successfully',
+            'data' => $this->formatEvent($event),
+        ]);
+    }
+
+    /**
+     * Update an event (owner only).
+     * PUT/PATCH /api/events/{id}
+     */
+    public function update(UpdateEventRequest $request, Event $event): JsonResponse
+    {
+        $event->update($request->validated());
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Event updated successfully',
+            'data' => $this->formatEvent($event),
+        ]);
+    }
+
+    /**
+     * Delete an event (owner only).
+     * DELETE /api/events/{id}
+     */
+    public function destroy(DestroyEventRequest $request, Event $event): JsonResponse
+    {
+        $event->delete();
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Event deleted successfully',
+        ]);
+    }
+
+    private function formatEvent(Event $event): Event
+    {
+        $event->load(['organizer:id,name,email', 'participants:id,name,email']);
+        $event->loadCount('participants');
+
+        return $event;
     }
 }
